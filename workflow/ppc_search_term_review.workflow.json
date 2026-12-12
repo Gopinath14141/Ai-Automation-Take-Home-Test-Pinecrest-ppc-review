@@ -1,0 +1,340 @@
+{
+  "name": "PPC Search Term Review",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        -16
+      ],
+      "id": "ef6a5a8f-567e-4542-b8f9-4cbed145131e",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $('Settings').item.json.input_file }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        -336,
+        -16
+      ],
+      "id": "3d4d98ce-9e74-4901-b9dc-c379357c7439",
+      "name": "Read/Write Files from Disk"
+    },
+    {
+      "parameters": {
+        "options": {
+          "headerRow": true
+        }
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -112,
+        -16
+      ],
+      "id": "0dcaa1ce-9401-4fc5-b961-cfc9d08142ba",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\n  \"input_file\": \"/home/node/files/search_terms.csv\",\n  \"output_file\": \"/home/node/files/ppc_decisions.csv\",\n  \"summary_file\": \"/home/node/files/ppc_summary.txt\",\n  \"target_roas\": 3,\n  \"min_clicks\": 10,\n  \"min_confidence\": 0.6,\n  \"openai_model\": \"gpt-6-luna\",\n  \"brand_terms\": \"pinecrest, ridgeline, ember, driftwood, summit trekking, basecamp two-burner\",\n  \"store_catalog\": \"Ridgeline 2-person 3-season tent ($189), Ember Mini canister camp stove ($49), Driftwood 20F down-alternative sleeping bag ($149), Summit carbon fiber trekking poles ($79), Basecamp two-burner propane stove ($129)\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -576,
+        -16
+      ],
+      "id": "cf9304c9-7c89-4ca2-b0be-f4a568ed0d1c",
+      "name": "Settings"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Calculate Metrics: maths + number-based signals (no AI here) =====\n// v2: accepts Google Ads export headers (\"Search term\", \"Cost\", \"Conv. value\", ...)\n//     and skips \"Total\" rows, so a raw weekly export works without renaming columns.\nconst cfg = $('Settings').first().json;\n\n// Accepted header names for each field (compared after lower-casing and removing punctuation/spaces)\nconst ALIASES = {\n  search_term: ['search_term', 'search term', 'search query', 'query'],\n  campaign: ['campaign', 'campaign name'],\n  clicks: ['clicks'],\n  cost: ['cost', 'cost (usd)', 'spend', 'cost usd'],\n  conversions: ['conversions', 'conv.', 'all conv.'],\n  conv_value: ['conv_value', 'conv. value', 'conv value', 'conversion value', 'conv. value (usd)', 'all conv. value'],\n};\nconst norm = s => String(s ?? '').toLowerCase().replace(/[^a-z]/g, '');\n\n// Turn \"$1,234.50\" or \"61.20\" into a number safely\nconst num = (v) => {\n  const n = parseFloat(String(v ?? '').replace(/[$,\\s]/g, ''));\n  return isNaN(n) ? 0 : n;\n};\nconst round = (n, d = 2) => (n === null ? null : Math.round(n * 10 ** d) / 10 ** d);\n\nconst brands = String(cfg.brand_terms || '')\n  .toLowerCase().split(',').map(s => s.trim()).filter(Boolean);\n\nconst rawRows = $input.all().map(i => i.json);\nif (rawRows.length === 0) throw new Error('The input file has no data rows.');\n\n// --- Map the file's column names to our standard field names ---\nconst fileColumns = Object.keys(rawRows[0]);\nconst columnFor = {};\nfor (const [field, names] of Object.entries(ALIASES)) {\n  const wanted = names.map(norm);\n  const match = fileColumns.find(c => wanted.includes(norm(c)));\n  if (match) columnFor[field] = match;\n}\nconst missing = Object.keys(ALIASES).filter(f => !columnFor[f]);\nif (missing.length) {\n  throw new Error(\n    `Missing column(s): ${missing.join(', ')}. Found: ${fileColumns.join(', ')}. ` +\n    `Expected something like: Search term, Campaign, Clicks, Cost, Conversions, Conv. value`\n  );\n}\n\nconst output = [];\nfor (const raw of rawRows) {\n  const get = f => raw[columnFor[f]];\n  const term = String(get('search_term') || '').trim();\n  if (!term) continue;                    // skip blank lines\n  if (/^total\\b/i.test(term)) continue;   // skip \"Total: ...\" summary rows from Google Ads exports\n\n  const clicks = num(get('clicks'));\n  const cost = num(get('cost'));\n  const conversions = num(get('conversions'));\n  const convValue = num(get('conv_value'));\n\n  const roas = cost > 0 ? convValue / cost : 0;\n  const cpa = conversions > 0 ? cost / conversions : null;\n  const convRate = clicks > 0 ? (conversions / clicks) * 100 : 0;\n  const isBrand = brands.some(b => term.toLowerCase().includes(b));\n\n  // Number-based signal (the AI adds meaning in the next step)\n  let signal;\n  if (conversions > 0 && roas >= cfg.target_roas) signal = 'WINNER';\n  else if (conversions > 0) signal = 'LOW_ROAS';\n  else if (clicks >= cfg.min_clicks) signal = 'ZERO_CONV_WASTE';\n  else signal = 'LOW_DATA';\n\n  output.push({\n    json: {\n      search_term: term,\n      campaign: String(get('campaign') || '').trim(),\n      clicks,\n      cost: round(cost),\n      conversions,\n      conv_value: round(convValue),\n      roas: round(roas),\n      cpa: round(cpa),\n      conv_rate_pct: round(convRate, 1),\n      is_brand: isBrand,\n      metric_signal: signal,\n    },\n  });\n}\n\nif (output.length === 0) throw new Error('No search terms found after skipping blank and Total rows.');\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        -16
+      ],
+      "id": "53f841d1-42b1-41e3-b7a6-cb298c3d94c8",
+      "name": "Calculate Metrics"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Build AI Request: one prompt per search term, strict JSON output =====\nconst cfg = $('Settings').first().json;\n\nconst SYSTEM_PROMPT = `You are a senior Google Ads search-term analyst for Pinecrest Outdoor, an online camping gear store.\nProducts the store sells: ${cfg.store_catalog}.\nThe store's own brand/product names: ${cfg.brand_terms}.\n\nYour job: judge the SHOPPER INTENT behind ONE search term and suggest an action.\n\nIntent categories:\n- TRANSACTIONAL: wants to buy a product type the store sells\n- BRAND: searches for the store's own brand or product names\n- COMPETITOR: names another brand (e.g. Coleman, MSR, REI)\n- INFORMATIONAL: wants how-to / advice, not to buy\n- DIY_REPAIR: wants to fix or get parts for something they own\n- RENTAL_OR_FREE: wants to rent, borrow, or get something free\n- WRONG_PRODUCT: wants a product the store does NOT sell (check the product list carefully)\n- OTHER: anything else\n\nGuidance:\n- NEGATIVE: the searcher is unlikely to ever buy from this store.\n- ADD_KEYWORD: clear buyer intent for a product the store sells, and the numbers support it.\n- MONITOR: relevant but performance is weak or data is limited.\n- HUMAN_REVIEW: brand terms, competitor terms that HAVE conversions, or cases where intent and numbers disagree.\n- A competitor term with zero conversions should be NEGATIVE.\n- Never suggest NEGATIVE for the store's own brand terms.\n- The reason must be ONE line, max 20 words, plain English, and cite a number when it helps.\n- Only use the facts given. Do not invent product features or data.`;\n\nconst SCHEMA = {\n  type: 'object',\n  properties: {\n    intent: {\n      type: 'string',\n      enum: ['TRANSACTIONAL', 'BRAND', 'COMPETITOR', 'INFORMATIONAL', 'DIY_REPAIR', 'RENTAL_OR_FREE', 'WRONG_PRODUCT', 'OTHER'],\n    },\n    sells_matching_product: { type: 'boolean' },\n    purchase_intent: { type: 'string', enum: ['high', 'medium', 'low', 'none'] },\n    suggested_action: { type: 'string', enum: ['NEGATIVE', 'ADD_KEYWORD', 'MONITOR', 'HUMAN_REVIEW'] },\n    reason: { type: 'string' },\n    confidence: { type: 'number' },\n  },\n  required: ['intent', 'sells_matching_product', 'purchase_intent', 'suggested_action', 'reason', 'confidence'],\n  additionalProperties: false,\n};\n\nreturn $input.all().map(item => {\n  const m = item.json;\n  const userPrompt = `Search term: \"${m.search_term}\"\nCampaign: ${m.campaign}\nClicks: ${m.clicks} | Cost: $${m.cost} | Conversions: ${m.conversions} | Revenue: $${m.conv_value}\nROAS: ${m.roas} (target ${cfg.target_roas}) | Metric signal: ${m.metric_signal} | Own brand term: ${m.is_brand}`;\n\n  return {\n    json: {\n      ...m,\n      ai_request: {\n        model: cfg.openai_model,\n        // Older gpt-4 models accept temperature 0; newer models (gpt-5/gpt-6) may reject it\n        ...(String(cfg.openai_model).startsWith('gpt-4') ? { temperature: 0 } : {}),\n        response_format: {\n          type: 'json_schema',\n          json_schema: { name: 'search_term_review', strict: true, schema: SCHEMA },\n        },\n        messages: [\n          { role: 'system', content: SYSTEM_PROMPT },\n          { role: 'user', content: userPrompt },\n        ],\n      },\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        336,
+        -16
+      ],
+      "id": "1de19fee-e090-47b2-8090-66a8ab75f6e0",
+      "name": "Build AI Request"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.ai_request) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        560,
+        -16
+      ],
+      "id": "070dded6-3459-4a7e-9b57-35cc822505c5",
+      "name": "OpenAI - Classify Intent",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "openAiApi": {
+          "id": "qtRZNVISDPmTpdbp",
+          "name": "OpenAI account"
+        }
+      },
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Decide: combine AI judgment + guardrail rules into the final action =====\nconst cfg = $('Settings').first().json;\nconst sourceRows = $('Build AI Request').all();   // metrics, same order as AI responses\nconst aiResponses = $input.all();\nconst MIN_CONF = Number(cfg.min_confidence ?? 0.6);\nconst today = $now.toFormat('yyyy-MM-dd');\nconst ORDER = { NEGATIVE: 1, ADD_KEYWORD: 2, HUMAN_REVIEW: 3, MONITOR: 4 };\n\nconst rows = aiResponses.map((item, i) => {\n  const m = { ...sourceRows[i].json };\n  delete m.ai_request;\n\n  // 1) Read the AI answer safely\n  let ai;\n  try {\n    const content = item.json.choices?.[0]?.message?.content;\n    ai = typeof content === 'string' ? JSON.parse(content) : content;\n    if (!ai || !ai.suggested_action) throw new Error('Empty AI answer');\n  } catch (e) {\n    ai = {\n      intent: 'OTHER',\n      suggested_action: 'HUMAN_REVIEW',\n      reason: 'AI answer could not be read; please review manually.',\n      confidence: 0,\n    };\n  }\n\n  // 2) Apply guardrail rules (rules have the final say)\n  let action = ai.suggested_action;\n  const overrides = [];\n\n  if (m.is_brand && action === 'NEGATIVE') {\n    action = 'HUMAN_REVIEW';\n    overrides.push('own brand term is never auto-blocked');\n  }\n  if (action === 'NEGATIVE' && m.conversions > 0) {\n    action = 'HUMAN_REVIEW';\n    overrides.push('term has conversions, so not auto-blocked');\n  }\n  if (action === 'ADD_KEYWORD' && m.metric_signal !== 'WINNER') {\n    action = 'MONITOR';\n    overrides.push(`ROAS ${m.roas} is below target ${cfg.target_roas}`);\n  }\n  if (ai.intent === 'COMPETITOR' && m.conversions === 0 && m.clicks >= cfg.min_clicks && action !== 'NEGATIVE') {\n    action = 'NEGATIVE';\n    overrides.push('competitor term with zero conversions');\n  }\n  if (Number(ai.confidence) < MIN_CONF && action !== 'HUMAN_REVIEW') {\n    action = 'HUMAN_REVIEW';\n    overrides.push(`low AI confidence (${ai.confidence})`);\n  }\n\n  // 3) Suggested match type for Google Ads\n  const matchType = action === 'ADD_KEYWORD' ? 'Exact' : action === 'NEGATIVE' ? 'Phrase' : '';\n\n  return {\n    json: {\n      review_date: today,\n      search_term: m.search_term,\n      campaign: m.campaign,\n      action,\n      match_type: matchType,\n      reason: ai.reason + (overrides.length ? ` [Rule: ${overrides.join('; ')}]` : ''),\n      intent: ai.intent,\n      ai_confidence: ai.confidence,\n      decision_source: overrides.length ? 'Rule override' : 'AI + metrics',\n      clicks: m.clicks,\n      cost: m.cost,\n      conversions: m.conversions,\n      conv_value: m.conv_value,\n      roas: m.roas,\n      cpa: m.cpa,\n      metric_signal: m.metric_signal,\n    },\n  };\n});\n\n// Sort: negatives first, then new keywords, review, monitor; bigger spend first\nrows.sort((a, b) =>\n  (ORDER[a.json.action] - ORDER[b.json.action]) || (b.json.cost - a.json.cost)\n);\n\nreturn rows;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        -16
+      ],
+      "id": "b347cbd7-7c09-48a1-9a82-50b086d97267",
+      "name": "Decide (Rules + AI)"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        -16
+      ],
+      "id": "a1190cc1-9384-46a9-894b-07fe1d0a929a",
+      "name": "Convert to CSV"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.output_file.replace('.csv', '_' + $now.toFormat('yyyy-MM-dd') + '.csv') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1232,
+        -16
+      ],
+      "id": "00f9aa70-d520-4533-ad46-2e778fec973c",
+      "name": "Save Results"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== Build Summary: one-page headline for the marketing manager =====\nconst cfg = $('Settings').first().json;\nconst rows = $input.all().map(i => i.json);\n\nconst money = n => '$' + Number(n).toFixed(2);\nconst sum = (arr, key) => arr.reduce((s, r) => s + Number(r[key] || 0), 0);\nconst byAction = a => rows.filter(r => r.action === a);\nconst fileName = p => String(p || '').split('/').pop() || '';   // safe file-name helper\nconst today = $now.toFormat('yyyy-MM-dd');\n\nconst negatives = byAction('NEGATIVE');\nconst keywords = byAction('ADD_KEYWORD');\nconst review = byAction('HUMAN_REVIEW');\nconst monitor = byAction('MONITOR');\n\nconst totalCost = sum(rows, 'cost');\nconst totalRevenue = sum(rows, 'conv_value');\nconst wasted = sum(negatives, 'cost');\nconst wastedPct = totalCost > 0 ? (wasted / totalCost) * 100 : 0;\nconst overallRoas = totalCost > 0 ? totalRevenue / totalCost : 0;\n\nconst list = (arr, fmt) => (arr.length ? arr.map(fmt).join('\\n') : '  (none)');\n\nconst text = `PINECREST OUTDOOR - WEEKLY SEARCH TERM REVIEW\nRun date: ${$now.toFormat('yyyy-MM-dd HH:mm')}   |   Input file: ${fileName(cfg.input_file)}\nSettings: target ROAS ${cfg.target_roas}, min clicks ${cfg.min_clicks}, model ${cfg.openai_model}\n\nHEADLINE\n- Search terms reviewed: ${rows.length}\n- Total spend: ${money(totalCost)}   |   Total revenue: ${money(totalRevenue)}   |   Overall ROAS: ${overallRoas.toFixed(2)}\n- Wasted spend on terms to block: ${money(wasted)} (${wastedPct.toFixed(1)}% of spend)\n\nACTIONS\n- Add as NEGATIVE keywords: ${negatives.length}\n- Add as NEW keywords: ${keywords.length}\n- Needs HUMAN REVIEW: ${review.length}\n- MONITOR: ${monitor.length}\n\nNEGATIVE KEYWORDS TO ADD (phrase match)\n${list(negatives, r => `  - \"${r.search_term}\"  (${money(r.cost)}, ${r.clicks} clicks, 0 conv) - ${r.intent}`)}\n\nNEW KEYWORDS TO ADD (exact match)\n${list(keywords, r => `  - [${r.search_term}]  (ROAS ${r.roas}, ${r.conversions} conv, ${money(r.conv_value)} revenue)`)}\n\nNEEDS A HUMAN DECISION\n${list(review, r => `  - \"${r.search_term}\" - ${r.reason}`)}\n\nMONITOR (no change yet)\n${list(monitor, r => `  - \"${r.search_term}\" - ROAS ${r.roas}`)}\n\nFull details: ${fileName(cfg.output_file).replace('.csv', '_' + today + '.csv')}\n`;\n\nreturn [{ json: { summary_text: text } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        192
+      ],
+      "id": "b63d3275-f4e4-4541-8f34-07629b4ea17f",
+      "name": "Build Summary"
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "summary_text",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        1248,
+        192
+      ],
+      "id": "9594df34-b870-43c6-a99b-9d46a5789700",
+      "name": "Convert to Text"
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Settings').first().json.summary_file.replace('.txt', '_' + $now.toFormat('yyyy-MM-dd') + '.txt') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1472,
+        192
+      ],
+      "id": "0af04483-a7bf-403f-9b4d-93e34cc91894",
+      "name": "Save Summary"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read/Write Files from Disk": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Read/Write Files from Disk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Calculate Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Metrics": {
+      "main": [
+        [
+          {
+            "node": "Build AI Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Request": {
+      "main": [
+        [
+          {
+            "node": "OpenAI - Classify Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI - Classify Intent": {
+      "main": [
+        [
+          {
+            "node": "Decide (Rules + AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide (Rules + AI)": {
+      "main": [
+        [
+          {
+            "node": "Convert to CSV",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to CSV": {
+      "main": [
+        [
+          {
+            "node": "Save Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Summary": {
+      "main": [
+        [
+          {
+            "node": "Convert to Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to Text": {
+      "main": [
+        [
+          {
+            "node": "Save Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "d9369574-63b8-46d7-bb9e-1aea26171e64",
+  "meta": {
+    "instanceId": "bcaa6d7ac21daba79820a2a647a80cf2b726530c01292d32ac20e40bad1e2f67"
+  },
+  "nodeGroups": [],
+  "id": "rChj8Xe5t59WTQVB",
+  "tags": []
+}

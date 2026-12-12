@@ -1,0 +1,36 @@
+PINECREST OUTDOOR - WEEKLY SEARCH TERM REVIEW
+Run date: 2026-12-12 14:46   |   Input file: search_terms_next_week.csv
+Settings: target ROAS 3, min clicks 10, model gpt-6-luna
+
+HEADLINE
+- Search terms reviewed: 12
+- Total spend: $310.70   |   Total revenue: $1688.00   |   Overall ROAS: 5.43
+- Wasted spend on terms to block: $89.90 (28.9% of spend)
+
+ACTIONS
+- Add as NEGATIVE keywords: 5
+- Add as NEW keywords: 4
+- Needs HUMAN REVIEW: 1
+- MONITOR: 2
+
+NEGATIVE KEYWORDS TO ADD (phrase match)
+  - "msr pocket rocket stove"  ($29.40, 21 clicks, 0 conv) - COMPETITOR
+  - "camping hammock"  ($20.30, 17 clicks, 0 conv) - WRONG_PRODUCT
+  - "used camping gear for sale"  ($15.70, 13 clicks, 0 conv) - WRONG_PRODUCT
+  - "camping jobs near me"  ($12.90, 10 clicks, 0 conv) - OTHER
+  - "tent footprint diy"  ($11.60, 9 clicks, 0 conv) - INFORMATIONAL
+
+NEW KEYWORDS TO ADD (exact match)
+  - [backpacking tent 2 person]  (ROAS 13.72, 4 conv, $756.00 revenue)
+  - [20 degree sleeping bag]  (ROAS 7.13, 2 conv, $298.00 revenue)
+  - [ultralight canister stove]  (ROAS 3.14, 2 conv, $98.00 revenue)
+  - [two burner camp stove]  (ROAS 4.89, 1 conv, $129.00 revenue)
+
+NEEDS A HUMAN DECISION
+  - "pinecrest outdoor coupon code" - Own-brand coupon search converted twice and generated $278 revenue on $6.20 spend; review branded-term handling.
+
+MONITOR (no change yet)
+  - "propane stove" - ROAS 2.45
+  - "trekking poles" - ROAS 0
+
+Full details: ppc_decisions_2026-12-12.csv

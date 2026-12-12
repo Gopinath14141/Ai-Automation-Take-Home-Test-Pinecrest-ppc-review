@@ -1,0 +1,36 @@
+PINECREST OUTDOOR - WEEKLY SEARCH TERM REVIEW
+Run date: 2026-12-12 15:41   |   Input file: search_terms.csv
+Settings: target ROAS 3, min clicks 10, model gpt-6-luna
+
+HEADLINE
+- Search terms reviewed: 12
+- Total spend: $313.10   |   Total revenue: $1419.00   |   Overall ROAS: 4.53
+- Wasted spend on terms to block: $108.20 (34.6% of spend)
+
+ACTIONS
+- Add as NEGATIVE keywords: 6
+- Add as NEW keywords: 4
+- Needs HUMAN REVIEW: 1
+- MONITOR: 1
+
+NEGATIVE KEYWORDS TO ADD (phrase match)
+  - "coleman stove"  ($24.30, 16 clicks, 0 conv) - COMPETITOR
+  - "free camping spots near me"  ($22.40, 18 clicks, 0 conv) - RENTAL_OR_FREE
+  - "how to set up a tent"  ($19.60, 22 clicks, 0 conv) - INFORMATIONAL
+  - "camp stove repair"  ($17.80, 14 clicks, 0 conv) - DIY_REPAIR
+  - "kids sleeping bag"  ($13.20, 11 clicks, 0 conv) - WRONG_PRODUCT
+  - "tent rental"  ($10.90, 8 clicks, 0 conv) - RENTAL_OR_FREE
+
+NEW KEYWORDS TO ADD (exact match)
+  - [backpacking tent 2 person]  (ROAS 9.26, 3 conv, $567.00 revenue)
+  - [portable propane stove two burner]  (ROAS 6.53, 2 conv, $258.00 revenue)
+  - [sleeping bag 20 degree]  (ROAS 4.42, 1 conv, $149.00 revenue)
+  - [carbon trekking poles]  (ROAS 7.35, 2 conv, $158.00 revenue)
+
+NEEDS A HUMAN DECISION
+  - "ridgeline tent review" - Own-brand review query generated 1 conversion and $189 revenue at 46.1 ROAS; review brand-term performance.
+
+MONITOR (no change yet)
+  - "lightweight camping stove" - ROAS 2.18
+
+Full details: ppc_decisions_2026-12-12.csv

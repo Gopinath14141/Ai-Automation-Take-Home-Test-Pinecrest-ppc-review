@@ -1,0 +1,13 @@
+﻿review_date,search_term,campaign,action,match_type,reason,intent,ai_confidence,decision_source,clicks,cost,conversions,conv_value,roas,cpa,metric_signal
+2026-12-12,coleman stove,Stoves - Generic,NEGATIVE,Phrase,Competitor-brand search produced 0 conversions from 16 clicks; add as negative.,COMPETITOR,0.99,AI + metrics,16,24.3,0,0,0,,ZERO_CONV_WASTE
+2026-12-12,free camping spots near me,Tents - Generic,NEGATIVE,Phrase,"Searcher wants free camping spots, not gear; 18 clicks spent $22.40 with zero conversions.",RENTAL_OR_FREE,0.99,AI + metrics,18,22.4,0,0,0,,ZERO_CONV_WASTE
+2026-12-12,how to set up a tent,Tents - Generic,NEGATIVE,Phrase,How-to intent is informational; 22 clicks and $19.60 spend produced zero conversions.,INFORMATIONAL,0.99,AI + metrics,22,19.6,0,0,0,,ZERO_CONV_WASTE
+2026-12-12,camp stove repair,Stoves - Generic,NEGATIVE,Phrase,"The searcher wants stove repair, not a stove to buy; 14 clicks produced 0 conversions.",DIY_REPAIR,0.97,AI + metrics,14,17.8,0,0,0,,ZERO_CONV_WASTE
+2026-12-12,kids sleeping bag,Sleeping Bags,NEGATIVE,Phrase,Kids-specific bags aren’t listed; 11 clicks cost $13.20 with no conversions.,WRONG_PRODUCT,0.84,AI + metrics,11,13.2,0,0,0,,ZERO_CONV_WASTE
+2026-12-12,tent rental,Tents - Generic,NEGATIVE,Phrase,"The searcher wants to rent a tent, and the term generated 0 conversions.",RENTAL_OR_FREE,0.98,AI + metrics,8,10.9,0,0,0,,LOW_DATA
+2026-12-12,backpacking tent 2 person,Tents - Generic,ADD_KEYWORD,Exact,Clear intent for a two-person tent; 3 conversions and 9.26 ROAS exceed the 3 target.,TRANSACTIONAL,0.99,AI + metrics,42,61.2,3,567,9.26,20.4,WINNER
+2026-12-12,portable propane stove two burner,Stoves - Generic,ADD_KEYWORD,Exact,Matches the two-burner propane stove; 2 conversions and 6.53 ROAS exceed the 3 target.,TRANSACTIONAL,0.98,AI + metrics,27,39.5,2,258,6.53,19.75,WINNER
+2026-12-12,sleeping bag 20 degree,Sleeping Bags,ADD_KEYWORD,Exact,"The store sells a 20°F sleeping bag; 1 conversion produced $149 revenue at 4.42 ROAS, above the 3 target.",TRANSACTIONAL,0.99,AI + metrics,25,33.7,1,149,4.42,33.7,WINNER
+2026-12-12,carbon trekking poles,Accessories,ADD_KEYWORD,Exact,Matches Summit carbon fiber trekking poles; 2 conversions and 7.35 ROAS exceed the 3 target.,TRANSACTIONAL,0.98,AI + metrics,19,21.5,2,158,7.35,10.75,WINNER
+2026-12-12,ridgeline tent review,Brand,HUMAN_REVIEW,,Own-brand review query generated 1 conversion and $189 revenue at 46.1 ROAS; review brand-term performance.,BRAND,0.98,AI + metrics,9,4.1,1,189,46.1,4.1,WINNER
+2026-12-12,lightweight camping stove,Stoves - Generic,MONITOR,,"Relevant stove search with 2 conversions, but 2.18 ROAS is below the 3 target.",TRANSACTIONAL,0.96,AI + metrics,31,44.9,2,98,2.18,22.45,LOW_ROAS
